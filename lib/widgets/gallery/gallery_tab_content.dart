@@ -38,55 +38,72 @@ class GalleryTabContent extends StatelessWidget {
         }
 
         if (snapshot.hasError) {
-          return Center(
-            child: Text(
-              'Error loading images: ${snapshot.error}',
-              style: const TextStyle(color: Colors.red),
+          return RefreshIndicator(
+            onRefresh: () async {
+              await Future.delayed(const Duration(milliseconds: 500));
+            },
+            color: AppTheme.textPrimary,
+            backgroundColor: AppTheme.surfaceColor,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.7,
+                child: Center(
+                  child: Text(
+                    'Error loading images: ${snapshot.error}',
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ),
+              ),
             ),
           );
         }
 
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-          return EmptyState(
-            message: isOriginal
-                ? 'No original images yet'
-                : 'No generated images yet',
-            subtitle: 'Generate your first AI-powered photo',
-          );
-        }
-
-        final images = _parseImages(snapshot.data!.docs);
-
-        if (images.isEmpty) {
-          return EmptyState(
-            message: isOriginal
-                ? 'No original images yet'
-                : 'No generated images yet',
-            subtitle: 'Generate your first AI-powered photo',
-          );
-        }
+        final images = snapshot.hasData && snapshot.data!.docs.isNotEmpty
+            ? _parseImages(snapshot.data!.docs)
+            : <ImageData>[];
 
         final padding = Responsive.getScaledPadding(context, 20.0);
         final spacing = Responsive.getScaledPadding(context, 12.0);
 
-        return Padding(
-          padding: EdgeInsets.all(padding),
-          child: GridView.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: spacing,
-              mainAxisSpacing: spacing,
-              childAspectRatio: 0.8,
-            ),
-            itemCount: images.length,
-            itemBuilder: (context, index) {
-              final imageData = images[index];
-              return GalleryImageCard(
-                imageData: imageData,
-                onDelete: () => onDelete(imageData),
-              );
-            },
-          ),
+        return RefreshIndicator(
+          onRefresh: () async {
+            await Future.delayed(const Duration(milliseconds: 500));
+          },
+          color: AppTheme.textPrimary,
+          backgroundColor: AppTheme.surfaceColor,
+          child: images.isEmpty
+              ? SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: SizedBox(
+                    height: MediaQuery.of(context).size.height * 0.7,
+                    child: EmptyState(
+                      message: isOriginal
+                          ? 'No original images yet'
+                          : 'No generated images yet',
+                      subtitle: 'Generate your first AI-powered photo',
+                    ),
+                  ),
+                )
+              : Padding(
+                  padding: EdgeInsets.all(padding),
+                  child: GridView.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: spacing,
+                      mainAxisSpacing: spacing,
+                      childAspectRatio: 0.8,
+                    ),
+                    itemCount: images.length,
+                    itemBuilder: (context, index) {
+                      final imageData = images[index];
+                      return GalleryImageCard(
+                        imageData: imageData,
+                        onDelete: () => onDelete(imageData),
+                      );
+                    },
+                  ),
+                ),
         );
       },
     );
