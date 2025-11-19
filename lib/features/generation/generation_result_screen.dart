@@ -75,9 +75,58 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
   }
 
   void _initializePageController() {
-    _pageController?.dispose();
+    if (_pageController != null) {
+      try {
+        if (_pageController!.hasClients) {
+          _pageController!.dispose();
+        } else {
+          _pageController!.dispose();
+        }
+      } catch (e) {
+        // Controller might already be disposed, ignore
+      }
+    }
     _pageController = PageController(initialPage: 0);
     _currentVariationIndex = 0;
+  }
+
+  String _simplifyErrorMessage(dynamic error) {
+    final errorString = error.toString().toLowerCase();
+
+    if (errorString.contains('timeout') || errorString.contains('timed out')) {
+      return 'Generation is taking longer than expected. Please try again.';
+    }
+
+    if (errorString.contains('network') || errorString.contains('connection')) {
+      return 'Connection error. Please check your internet and try again.';
+    }
+
+    if (errorString.contains('unauthenticated') ||
+        errorString.contains('sign in')) {
+      return 'Please sign in to generate images.';
+    }
+
+    if (errorString.contains('permission') || errorString.contains('denied')) {
+      return 'You don\'t have permission to perform this action.';
+    }
+
+    if (errorString.contains('invalid') || errorString.contains('argument')) {
+      return 'Invalid request. Please check your input and try again.';
+    }
+
+    if (errorString.contains('internal') || errorString.contains('server')) {
+      return 'Service temporarily unavailable. Please try again later.';
+    }
+
+    if (errorString.contains('storage') || errorString.contains('upload')) {
+      return 'Failed to upload image. Please try again.';
+    }
+
+    if (errorString.contains('no images') || errorString.contains('empty')) {
+      return 'No images were generated. Please try again.';
+    }
+
+    return 'Something went wrong. Please try again.';
   }
 
   Future<void> _generateImages(int cardIndex) async {
@@ -150,11 +199,7 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
 
           await Future.delayed(const Duration(milliseconds: 1000));
         } catch (e) {
-          final errorMessage = e
-              .toString()
-              .replaceAll('Exception: ', '')
-              .replaceAll('StorageException: ', '');
-          throw Exception('Failed to upload image to storage: $errorMessage');
+          throw Exception('Failed to upload image. Please try again.');
         }
 
         setState(() {
@@ -216,9 +261,18 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
         _generationProgresses[cardIndex] = 1.0;
         _generationStatuses[cardIndex] = 'Complete!';
         if (cardIndex == _currentCardIndex && _currentVariationIndex == 0) {
-          if (_pageController != null && _pageController!.hasClients) {
-            _pageController!.jumpToPage(0);
-          }
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted &&
+                _currentCardIndex == cardIndex &&
+                _pageController != null &&
+                _pageController!.hasClients) {
+              try {
+                _pageController!.jumpToPage(0);
+              } catch (e) {
+                // Ignore if controller is disposed
+              }
+            }
+          });
         }
       });
 
@@ -234,7 +288,7 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
         return;
       }
 
-      final errorMessage = e.toString().replaceAll('Exception: ', '');
+      final errorMessage = _simplifyErrorMessage(e);
       setState(() {
         _isLoading[cardIndex] = false;
         _errorMessages[cardIndex] = errorMessage;
@@ -413,14 +467,19 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
       } else {
         if (variationIndex >= _generatedImageUrls[cardIndex].length) {
           _currentVariationIndex = _generatedImageUrls[cardIndex].length - 1;
-          if (_pageController != null && _pageController!.hasClients) {
-            _pageController!.jumpToPage(_currentVariationIndex);
-          }
-        } else {
-          if (_pageController != null && _pageController!.hasClients) {
-            _pageController!.jumpToPage(_currentVariationIndex);
-          }
         }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _currentCardIndex == cardIndex &&
+              _pageController != null &&
+              _pageController!.hasClients) {
+            try {
+              _pageController!.jumpToPage(_currentVariationIndex);
+            } catch (e) {
+              // Ignore if controller is disposed
+            }
+          }
+        });
       }
     });
   }
@@ -432,12 +491,21 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
     if (imageUrls.isNotEmpty && _currentVariationIndex < imageUrls.length - 1) {
       setState(() {
         _currentVariationIndex++;
-        if (_pageController != null && _pageController!.hasClients) {
-          _pageController!.animateToPage(
-            _currentVariationIndex,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-          );
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _currentCardIndex == cardIndex &&
+            _pageController != null &&
+            _pageController!.hasClients) {
+          try {
+            _pageController!.animateToPage(
+              _currentVariationIndex,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+            );
+          } catch (e) {
+            // Ignore if controller is disposed
+          }
         }
       });
     } else {
@@ -447,20 +515,41 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
 
   void _navigateToNext() {
     if (_currentCardIndex < widget.cards.length - 1) {
-      Future.delayed(const Duration(milliseconds: 300), () {
+      final oldController = _pageController;
+      _swipeOffsetY.value = 0.0;
+      _isSwiping.value = false;
+
+      setState(() {
+        _currentCardIndex++;
+        _currentVariationIndex = 0;
+        _pageController = null;
+        if (_isLoading[_currentCardIndex] &&
+            _generatedImageUrls[_currentCardIndex].isEmpty &&
+            _errorMessages[_currentCardIndex].isEmpty) {
+          _generateImages(_currentCardIndex);
+        }
+      });
+
+      Future.delayed(const Duration(milliseconds: 100), () {
+        if (mounted && oldController != null) {
+          try {
+            if (oldController.hasClients) {
+              oldController.dispose();
+            } else {
+              oldController.dispose();
+            }
+          } catch (e) {
+            // Ignore disposal errors
+          }
+        }
         if (mounted) {
-          setState(() {
-            _currentCardIndex++;
-            _currentVariationIndex = 0;
-            if (_isLoading[_currentCardIndex] &&
-                _generatedImageUrls[_currentCardIndex].isEmpty &&
-                _errorMessages[_currentCardIndex].isEmpty) {
-              _generateImages(_currentCardIndex);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              setState(() {
+                _pageController = PageController(initialPage: 0);
+              });
             }
           });
-          _initializePageController();
-          _swipeOffsetY.value = 0.0;
-          _isSwiping.value = false;
         }
       });
     } else {
@@ -540,12 +629,40 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
                   errorMessages: _errorMessages,
                   generatedImageUrls: _generatedImageUrls,
                   onTabTap: (index) {
+                    if (index == _currentCardIndex) return;
+
                     _swipeOffsetY.value = 0.0;
                     _isSwiping.value = false;
+
+                    final oldController = _pageController;
                     setState(() {
                       _currentCardIndex = index;
+                      _currentVariationIndex = 0;
+                      _pageController = null;
                     });
-                    _initializePageController();
+
+                    Future.delayed(const Duration(milliseconds: 50), () {
+                      if (mounted && oldController != null) {
+                        try {
+                          if (oldController.hasClients) {
+                            oldController.dispose();
+                          } else {
+                            oldController.dispose();
+                          }
+                        } catch (e) {
+                          // Ignore disposal errors
+                        }
+                      }
+                      if (mounted) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) {
+                            setState(() {
+                              _pageController = PageController(initialPage: 0);
+                            });
+                          }
+                        });
+                      }
+                    });
                   },
                 ),
               if (!_isLoading[_currentCardIndex] &&
@@ -600,9 +717,11 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
     }
 
     final currentCard = widget.cards[_currentCardIndex];
+
     if (_pageController == null) {
-      _initializePageController();
+      _pageController = PageController(initialPage: _currentVariationIndex);
     }
+
     return GenerationSwipeableCards(
       key: ValueKey('swipeable_cards_$_currentCardIndex'),
       imageUrls: imageUrls,

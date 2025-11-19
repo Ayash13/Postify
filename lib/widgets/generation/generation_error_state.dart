@@ -68,6 +68,8 @@ class GenerationErrorState extends StatelessWidget {
                   color: AppTheme.textSecondary,
                   fontSize: messageFontSize,
                 ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
               ),
               SizedBox(height: Responsive.getScaledPadding(context, 24)),
               GestureDetector(
@@ -113,4 +115,3 @@ class GenerationErrorState extends StatelessWidget {
     );
   }
 }
-
