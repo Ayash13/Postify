@@ -93,51 +93,56 @@ class PhotoCard extends StatelessWidget {
 
     return GestureDetector(
       onTap: onPickImage,
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceColor.withOpacity(0.5),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: iconSize,
-                height: iconSize,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withOpacity(0.2),
-                    width: 2,
+      child: Stack(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceColor.withOpacity(0.5),
+            ),
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: iconSize,
+                    height: iconSize,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.1),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.2),
+                        width: 2,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: iconInnerSize,
+                      color: Colors.white,
+                    ),
                   ),
-                ),
-                child: Icon(
-                  Icons.add_photo_alternate_outlined,
-                  size: iconInnerSize,
-                  color: Colors.white,
-                ),
+                  SizedBox(height: spacing1),
+                  Text(
+                    'Upload Your Photo',
+                    style: TextStyle(
+                      fontSize: titleFontSize,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  SizedBox(height: spacing2),
+                  Text(
+                    'Tap to select',
+                    style: TextStyle(
+                      fontSize: subtitleFontSize,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ],
               ),
-              SizedBox(height: spacing1),
-              Text(
-                'Upload Your Photo',
-                style: TextStyle(
-                  fontSize: titleFontSize,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-              SizedBox(height: spacing2),
-              Text(
-                'Tap to select',
-                style: TextStyle(
-                  fontSize: subtitleFontSize,
-                  color: AppTheme.textSecondary,
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+          _buildCardNumber(context),
+        ],
       ),
     );
   }
@@ -166,6 +171,7 @@ class PhotoCard extends StatelessWidget {
             ),
           ),
         ),
+        _buildCardNumber(context),
         Positioned(
           top: Responsive.getScaledPadding(context, 12),
           right: Responsive.getScaledPadding(context, 12),
@@ -178,6 +184,28 @@ class PhotoCard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCardNumber(BuildContext context) {
+    final number = index + 1;
+    final fontSize = Responsive.getScaledFontSize(context, 40.0);
+
+    return Positioned(
+      top: Responsive.getScaledPadding(context, 12),
+      right: Responsive.getScaledPadding(context, 12),
+      child: IgnorePointer(
+        child: Text(
+          '$number',
+          style: TextStyle(
+            fontSize: fontSize,
+            fontWeight: FontWeight.w900,
+            color: Colors.white.withOpacity(0.1),
+            height: 1.0,
+            letterSpacing: -2,
+          ),
+        ),
+      ),
     );
   }
 

@@ -14,6 +14,7 @@ import '../../core/services/storage_service.dart';
 import '../../core/services/image_generation_service.dart';
 import '../../core/services/image_data_service.dart';
 import '../../core/services/batch_service.dart';
+import '../../core/constants/app_constants.dart';
 
 class GenerationResultScreen extends StatefulWidget {
   final List<CardData> cards;
@@ -30,10 +31,10 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
   final List<String> _errorMessages = [];
   final List<String?> _batchIds = [];
   int _currentCardIndex = 0;
-  final PageController _pageController = PageController(viewportFraction: 0.85);
+  PageController? _pageController;
   int _currentVariationIndex = 0;
-  double _swipeOffsetY = 0.0;
-  bool _isSwiping = false;
+  final ValueNotifier<double> _swipeOffsetY = ValueNotifier<double>(0.0);
+  final ValueNotifier<bool> _isSwiping = ValueNotifier<bool>(false);
   final List<String> _generationStatuses = [];
   final List<double> _generationProgresses = [];
   final Map<int, Timer?> _progressTimers = {};
@@ -54,6 +55,7 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
     _batchIds.addAll(List.filled(widget.cards.length, null));
     _generationStatuses.addAll(List.filled(widget.cards.length, 'Waiting...'));
     _generationProgresses.addAll(List.filled(widget.cards.length, 0.0));
+    _initializePageController();
 
     if (widget.cards.isNotEmpty) {
       _generateImages(0);
@@ -66,8 +68,16 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
       timer?.cancel();
     }
     _progressTimers.clear();
-    _pageController.dispose();
+    _pageController?.dispose();
+    _swipeOffsetY.dispose();
+    _isSwiping.dispose();
     super.dispose();
+  }
+
+  void _initializePageController() {
+    _pageController?.dispose();
+    _pageController = PageController(initialPage: 0);
+    _currentVariationIndex = 0;
   }
 
   Future<void> _generateImages(int cardIndex) async {
@@ -206,8 +216,8 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
         _generationProgresses[cardIndex] = 1.0;
         _generationStatuses[cardIndex] = 'Complete!';
         if (cardIndex == _currentCardIndex && _currentVariationIndex == 0) {
-          if (_pageController.hasClients) {
-            _pageController.jumpToPage(0);
+          if (_pageController != null && _pageController!.hasClients) {
+            _pageController!.jumpToPage(0);
           }
         }
       });
@@ -264,19 +274,21 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
           return;
         }
 
-        setState(() {
-          if (_generationProgresses[cardIndex] < 0.9) {
-            _generationProgresses[cardIndex] += 0.05;
-            if (_generationProgresses[cardIndex] < 0.5) {
-              _generationStatuses[cardIndex] = 'Generating 1 of 2...';
+        if (mounted) {
+          setState(() {
+            if (_generationProgresses[cardIndex] < 0.9) {
+              _generationProgresses[cardIndex] += 0.05;
+              if (_generationProgresses[cardIndex] < 0.5) {
+                _generationStatuses[cardIndex] = 'Generating 1 of 2...';
+              } else {
+                _generationStatuses[cardIndex] = 'Generating 2 of 2...';
+              }
             } else {
-              _generationStatuses[cardIndex] = 'Generating 2 of 2...';
+              timer.cancel();
+              _progressTimers.remove(cardIndex);
             }
-          } else {
-            timer.cancel();
-            _progressTimers.remove(cardIndex);
-          }
-        });
+          });
+        }
       },
     );
   }
@@ -401,12 +413,12 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
       } else {
         if (variationIndex >= _generatedImageUrls[cardIndex].length) {
           _currentVariationIndex = _generatedImageUrls[cardIndex].length - 1;
-          if (_pageController.hasClients) {
-            _pageController.jumpToPage(_currentVariationIndex);
+          if (_pageController != null && _pageController!.hasClients) {
+            _pageController!.jumpToPage(_currentVariationIndex);
           }
         } else {
-          if (_pageController.hasClients) {
-            _pageController.jumpToPage(_currentVariationIndex);
+          if (_pageController != null && _pageController!.hasClients) {
+            _pageController!.jumpToPage(_currentVariationIndex);
           }
         }
       }
@@ -420,8 +432,8 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
     if (imageUrls.isNotEmpty && _currentVariationIndex < imageUrls.length - 1) {
       setState(() {
         _currentVariationIndex++;
-        if (_pageController.hasClients) {
-          _pageController.animateToPage(
+        if (_pageController != null && _pageController!.hasClients) {
+          _pageController!.animateToPage(
             _currentVariationIndex,
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeInOut,
@@ -440,13 +452,15 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
           setState(() {
             _currentCardIndex++;
             _currentVariationIndex = 0;
-            _pageController.jumpToPage(0);
             if (_isLoading[_currentCardIndex] &&
                 _generatedImageUrls[_currentCardIndex].isEmpty &&
                 _errorMessages[_currentCardIndex].isEmpty) {
               _generateImages(_currentCardIndex);
             }
           });
+          _initializePageController();
+          _swipeOffsetY.value = 0.0;
+          _isSwiping.value = false;
         }
       });
     } else {
@@ -526,23 +540,18 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
                   errorMessages: _errorMessages,
                   generatedImageUrls: _generatedImageUrls,
                   onTabTap: (index) {
-                    _currentVariationIndex = 0;
-                    _swipeOffsetY = 0.0;
-                    _isSwiping = false;
+                    _swipeOffsetY.value = 0.0;
+                    _isSwiping.value = false;
                     setState(() {
                       _currentCardIndex = index;
                     });
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted && _pageController.hasClients) {
-                        try {
-                          _pageController.jumpToPage(0);
-                        } catch (e) {
-                          // Controller might be in transition, ignore
-                        }
-                      }
-                    });
+                    _initializePageController();
                   },
                 ),
+              if (!_isLoading[_currentCardIndex] &&
+                  _errorMessages[_currentCardIndex].isEmpty &&
+                  _generatedImageUrls[_currentCardIndex].isNotEmpty)
+                _buildSceneBadges(),
               Expanded(
                 child: _isLoading[_currentCardIndex]
                     ? GenerationLoadingShimmer(
@@ -590,47 +599,168 @@ class _GenerationResultScreenState extends State<GenerationResultScreen> {
       );
     }
 
+    final currentCard = widget.cards[_currentCardIndex];
+    if (_pageController == null) {
+      _initializePageController();
+    }
     return GenerationSwipeableCards(
       key: ValueKey('swipeable_cards_$_currentCardIndex'),
       imageUrls: imageUrls,
       currentVariationIndex: _currentVariationIndex,
-      pageController: _pageController,
-      isSwiping: _isSwiping,
-      swipeOffsetY: _swipeOffsetY,
+      pageController: _pageController!,
+      isSwipingNotifier: _isSwiping,
+      swipeOffsetYNotifier: _swipeOffsetY,
       isSaving: _isSaving,
+      selectedScenes: currentCard.selectedScenes,
+      customPrompt: currentCard.customPrompt,
       onPageChanged: (index) {
         if (mounted && index >= 0 && index < imageUrls.length) {
           setState(() {
             _currentVariationIndex = index;
-            _swipeOffsetY = 0.0;
-            _isSwiping = false;
           });
+          _swipeOffsetY.value = 0.0;
+          _isSwiping.value = false;
         }
       },
       onPanUpdate: (details) {
+        if (!mounted) return;
         if (details.delta.dy.abs() > details.delta.dx.abs() * 1.5) {
-          setState(() {
-            _isSwiping = true;
-            _swipeOffsetY += details.delta.dy;
-          });
+          if (!_isSwiping.value) {
+            _isSwiping.value = true;
+          }
+          _swipeOffsetY.value += details.delta.dy;
         }
       },
       onPanEnd: (details) {
+        if (!mounted) return;
         final threshold = MediaQuery.of(context).size.height * 0.15;
-        if (_swipeOffsetY.abs() > threshold) {
-          if (_swipeOffsetY < 0) {
+        final currentOffset = _swipeOffsetY.value;
+        if (currentOffset.abs() > threshold) {
+          if (currentOffset < 0) {
             _onAccept();
           } else {
             _onReject();
           }
+        } else {
+          _swipeOffsetY.value = 0.0;
+          _isSwiping.value = false;
         }
-        setState(() {
-          _swipeOffsetY = 0.0;
-          _isSwiping = false;
-        });
       },
       onAccept: _onAccept,
       onReject: _onReject,
+    );
+  }
+
+  Widget _buildSceneBadges() {
+    final currentCard = widget.cards[_currentCardIndex];
+    final hasScenes = currentCard.selectedScenes.isNotEmpty;
+    final hasPrompt = currentCard.customPrompt.isNotEmpty;
+
+    if (!hasScenes && !hasPrompt) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: Responsive.getScaledPadding(context, 20),
+        vertical: Responsive.getScaledPadding(context, 12),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (hasScenes)
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: Responsive.getScaledPadding(context, 8),
+              runSpacing: Responsive.getScaledPadding(context, 8),
+              children: currentCard.selectedScenes.map((scene) {
+                final category = AppConstants.categoryIcons.firstWhere(
+                  (cat) => cat['name'] == scene,
+                  orElse: () => {'icon': '✨', 'name': scene},
+                );
+                return Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: Responsive.getScaledPadding(context, 12),
+                    vertical: Responsive.getScaledPadding(context, 8),
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.white.withOpacity(0.3),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        category['icon'] as String,
+                        style: TextStyle(
+                          fontSize: Responsive.getScaledFontSize(context, 16),
+                        ),
+                      ),
+                      SizedBox(width: Responsive.getScaledPadding(context, 8)),
+                      Text(
+                        category['name'] as String,
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontSize: Responsive.getScaledFontSize(context, 14),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          if (hasScenes && hasPrompt)
+            SizedBox(height: Responsive.getScaledPadding(context, 12)),
+          if (hasPrompt)
+            Center(
+              child: Container(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.of(context).size.width * 0.8,
+                ),
+                padding: EdgeInsets.all(
+                  Responsive.getScaledPadding(context, 12),
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.white.withOpacity(0.2),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.edit_outlined,
+                      color: AppTheme.textPrimary.withOpacity(0.8),
+                      size: Responsive.getScaledFontSize(context, 18),
+                    ),
+                    SizedBox(width: Responsive.getScaledPadding(context, 10)),
+                    Flexible(
+                      child: Text(
+                        currentCard.customPrompt,
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontSize: Responsive.getScaledFontSize(context, 13),
+                          fontWeight: FontWeight.w500,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

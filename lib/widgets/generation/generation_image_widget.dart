@@ -6,10 +6,7 @@ import '../../core/theme/app_theme.dart';
 class GenerationImageWidget extends StatelessWidget {
   final String imageUrl;
 
-  const GenerationImageWidget({
-    super.key,
-    required this.imageUrl,
-  });
+  const GenerationImageWidget({super.key, required this.imageUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -21,8 +18,6 @@ class GenerationImageWidget extends StatelessWidget {
           Uint8List.fromList(imageBytes),
           key: ValueKey('memory_$imageUrl'),
           fit: BoxFit.cover,
-          cacheWidth: 800,
-          cacheHeight: 800,
           gaplessPlayback: true,
           errorBuilder: (context, error, stackTrace) {
             return Container(
@@ -64,8 +59,6 @@ class GenerationImageWidget extends StatelessWidget {
         imageUrl,
         key: ValueKey('network_$imageUrl'),
         fit: BoxFit.cover,
-        cacheWidth: 800,
-        cacheHeight: 800,
         gaplessPlayback: true,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
@@ -98,4 +91,3 @@ class GenerationImageWidget extends StatelessWidget {
     }
   }
 }
-
